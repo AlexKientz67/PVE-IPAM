@@ -2,6 +2,8 @@
 
 Un inventaire web en français pour les VM et conteneurs d’un cluster Proxmox VE. Python 3.11 ou supérieur suffit : aucune dépendance à installer.
 
+Comptes nominatifs avec rôles (administrateur / utilisateur / lecture seule), journal d’audit, SSO OpenID Connect optionnel, secrets chiffrés au repos et déploiement Docker sans dépendance externe.
+
 ## Démarrage
 
 ```sh
@@ -91,7 +93,7 @@ Les logos sont suggérés uniquement à partir du nom des machines (Grafana, Jel
 
 ## Publier une machine dans Technitium DNS
 
-1. Redémarrez l’application après la mise à jour. Dans **DNS → Connecter Technitium**, entrez l’URL de la console, par exemple `http://192.168.1.53:5380` ou votre URL HTTPS, et son jeton API.
+1. Redémarrez l’application après la mise à jour. Cliquez sur **Connecter Technitium** (vue DNS ou Vue d’ensemble) : la page **Administration → Connexion Technitium** s’ouvre. Entrez l’URL de la console, par exemple `http://192.168.1.53:5380` ou votre URL HTTPS, et son jeton API.
 2. Cliquez sur **Tester et enregistrer**. L’IPAM vérifie la connexion en lisant les zones visibles. La connexion est enregistrée uniquement si cette lecture réussit.
 3. Dans la liste des machines, cliquez sur **DNS**. Choisissez une zone primaire existante, un nom d’hôte et l’adresse de la VM/LXC à publier. Avec plusieurs IP, le choix est explicite. Le type est déterminé automatiquement : **A** pour IPv4, **AAAA** pour IPv6.
 4. Vérifiez le nom complet et l’IP dans l’aperçu, puis cliquez sur **Publier dans le DNS**. Exemple : `grafana` + `home.arpa` + `192.168.20.15` crée `grafana.home.arpa → 192.168.20.15`.
@@ -120,19 +122,71 @@ Le bouton **Reverse DNS** d’un A/AAAA, publié depuis l’IPAM ou synchronisé
 
 Un PTR existant non géré n’est pas remplacé. Le PTR créé est géré séparément : retirer ce PTR conserve le A/AAAA et la zone inverse. Si l’IP directe change ensuite, retirez l’ancien PTR dans Technitium et recréez-le sur la nouvelle IP. Les délégations inverses particulières, notamment RFC 2317, doivent être configurées dans Technitium.
 
-Le jeton Technitium enregistré depuis l’interface reste dans la base SQLite locale, protégée par les permissions du fichier ; il n’est jamais renvoyé par les API au navigateur. Les sauvegardes de la base contiennent donc ce secret. Utilisez HTTPS pour le transport lorsque disponible. La vérification TLS est active par défaut ; `TECHNITIUM_CA_FILE` permet de charger une autorité privée. La case de vérification peut être désactivée pour un laboratoire avec certificat autosigné.
+Le jeton Technitium enregistré depuis l’interface est **chiffré au repos** dans la base SQLite locale (voir « Secrets chiffrés au repos ») ; il n’est jamais renvoyé par les API au navigateur. Une sauvegarde de la seule base ne contient donc que la version chiffrée. Utilisez HTTPS pour le transport lorsque disponible. La vérification TLS est active par défaut ; `TECHNITIUM_CA_FILE` permet de charger une autorité privée. La case de vérification peut être désactivée pour un laboratoire avec certificat autosigné.
 
 Alternative : `TECHNITIUM_URL`, `TECHNITIUM_TOKEN` et `TECHNITIUM_VERIFY_TLS` dans `.env`. Une configuration enregistrée dans l’interface prend ensuite priorité sur ces valeurs. Changer de serveur ne déplace ni ne supprime les anciennes publications : elles sont affichées comme appartenant à un autre serveur et nécessitent de reconnecter leur serveur d’origine pour les gérer.
 
 ## Stockage et accès
 
-Les données sont dans `data/ipam.sqlite3`. Pour les sauvegarder, arrêtez l’application puis copiez ce fichier. `.env` contient le secret Proxmox ; il n’est jamais envoyé au navigateur et est ignoré par Git. Une base correspond à **un cluster** : utilisez une autre valeur `IPAM_DB` si vous changez de cluster, car les identifiants des machines pourraient se recouper.
+Les données sont dans `data/ipam.sqlite3`, et la clé de chiffrement des secrets dans `data/secret.key` (voir « Secrets chiffrés au repos »). Pour sauvegarder, arrêtez l’application puis copiez ces fichiers — mais **conservez `secret.key` à part de la base**, sinon le chiffrement ne protège plus rien. `.env` contient le secret Proxmox ; il n’est jamais envoyé au navigateur et est ignoré par Git. Une base correspond à **un cluster** : utilisez une autre valeur `IPAM_DB` si vous changez de cluster, car les identifiants des machines pourraient se recouper.
 
 La vérification TLS Proxmox est activée par défaut. Pour le certificat interne d’un cluster, copiez son autorité `/etc/pve/pve-root-ca.pem` sur la machine de l’application et renseignez `PROXMOX_CA_FILE`. L’URL doit correspondre au nom du certificat. `PROXMOX_VERIFY_TLS=false` est disponible pour un laboratoire, mais supprime la vérification de l’identité du serveur.
 
-Par défaut, le service écoute uniquement sur `127.0.0.1:8080`. Pour un accès réseau, définissez `IPAM_HOST=0.0.0.0` et `IPAM_PASSWORD` ; l’utilisateur de connexion est `admin`. Pour un déploiement partagé, placez le service derrière un reverse proxy HTTPS qui conserve l’en-tête `Host` : l’authentification HTTP Basic doit être transportée sur HTTPS. Le serveur Python intégré convient à un usage personnel ; il ne fournit pas de gestion multiutilisateur ni de journal d’audit des modifications.
+Par défaut, le service écoute uniquement sur `127.0.0.1:8080`. Pour un accès réseau, définissez `IPAM_HOST=0.0.0.0`. Placez alors le service **derrière un reverse proxy HTTPS** qui conserve l’en-tête `Host`, et définissez `IPAM_COOKIE_SECURE=true` : les cookies de session deviennent `Secure`, l’en-tête HSTS est émis, et identifiants comme données ne transitent plus en clair. L’authentification repose sur des comptes nominatifs et des sessions par cookie (voir « Comptes, rôles et connexion »), avec un journal d’audit des actions.
 
-Variables supplémentaires : `IPAM_PORT` (défaut `8080`) et `IPAM_DB` (chemin de la base).
+Variables supplémentaires : `IPAM_PORT` (défaut `8080`), `IPAM_DB` (chemin de la base), `IPAM_COOKIE_SECURE` (`true` derrière HTTPS), `IPAM_PUBLIC_URL` (URL publique, utile pour l’URL de redirection OIDC) et `IPAM_SECRET_KEY` (clé de chiffrement des secrets).
+
+## Comptes, rôles et connexion
+
+L’accès se fait par **comptes nominatifs**, avec mots de passe hachés (scrypt) et sessions par cookie `HttpOnly` / `SameSite=Strict`. Trois rôles :
+
+- **Administrateur** : accès complet, dont la page Administration, la gestion des comptes et le journal.
+- **Utilisateur** : lecture + écriture de l’inventaire et du DNS, accès à la connexion Technitium et à la planification ; pas de gestion des comptes ni du journal.
+- **Lecture seule** : consultation uniquement, aucun bouton d’écriture, pas d’accès à la page Administration.
+
+Au premier démarrage, un compte administrateur est créé : son mot de passe est affiché **une seule fois** dans la console (ou défini via `IPAM_PASSWORD`, avec changement imposé à la première connexion). Changer le rôle ou désactiver un compte **révoque immédiatement ses sessions** en cours.
+
+Les actions sont enregistrées dans un **journal d’audit** (horodatage, utilisateur, rôle, action, cible, résultat, IP), consultable par un administrateur via le menu du compte → **Journal**. Les tentatives de connexion sont limitées par IP (anti-force brute), sur la connexion locale comme sur le SSO.
+
+## SSO (OpenID Connect)
+
+L’IPAM peut déléguer l’authentification à un fournisseur **OpenID Connect** (Keycloak, Authentik, Authelia…), avec mapping **groupe → rôle**. Le flux est **Authorization Code + PKCE (S256)** ; l’*ID token* est validé par signature **RSA (RS256/384/512)** contre le JWKS du fournisseur, plus les contrôles `iss` / `aud` / `azp` / `exp` / `nonce`, avec protection anti-rejeu par `state` à usage unique. Tout passe en HTTPS.
+
+Configuration dans **Administration → Authentification SSO (OIDC)** (réservée aux administrateurs) :
+
+1. Renseignez l’**émetteur** (issuer), l’**identifiant** et le **secret** client, et les scopes (`openid profile email` suffit en général).
+2. Indiquez le **claim des groupes** (souvent `groups`) et associez un nom de groupe à chacun des trois rôles. Le rôle le plus privilégié gagne ; **aucun groupe correspondant ⇒ accès refusé**.
+3. Déclarez chez le fournisseur l’**URL de redirection** affichée (`…/oidc/callback`) et, pour la déconnexion SSO, l’URL de post-déconnexion (`…/login`).
+
+Les comptes provisionnés par SSO sont appariés sur l’identité stable `issuer+sub` (jamais sur le nom, donc pas de détournement d’un homonyme local) et leur rôle est resynchronisé à chaque connexion. Ils **ne peuvent pas** se connecter par mot de passe local. La déconnexion termine aussi la session chez le fournisseur. Si l’émetteur est derrière un WAF (ex. Cloudflare), l’IPAM s’annonce avec un User-Agent explicite pour éviter un blocage.
+
+## Administration
+
+Le menu du compte (en bas de la barre latérale, sur toutes les pages) ouvre la page **Administration**, qui regroupe la connexion **Technitium**, les **synchronisations automatiques**, et — pour les administrateurs — la gestion des **comptes** et le **SSO**. Le **Journal** d’audit y est également accessible. La barre latérale est identique sur toutes les vues, carte comprise.
+
+## Secrets chiffrés au repos
+
+Les secrets stockés (jeton Technitium, secret client OIDC) sont **chiffrés** dans la base (chiffrement authentifié HMAC-SHA256, *encrypt-then-MAC*, stdlib uniquement). La clé maître est tenue **hors de la base** : variable `IPAM_SECRET_KEY`, sinon un fichier `data/secret.key` généré automatiquement en `0600`. Une fuite de la seule base ne révèle donc aucun secret. **Sauvegardez la clé séparément** : sans elle, les secrets chiffrés deviennent illisibles (il suffirait alors de ressaisir jeton et secret). L’ancien format en clair est relu de façon transparente puis rechiffré au prochain enregistrement.
+
+Autres protections : en-têtes de sécurité (CSP restrictive, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, COOP, Permissions-Policy, HSTS en mode `Secure`), protection CSRF (vérification de l’origine), et plafonnement de la taille des réponses du fournisseur OIDC.
+
+## Déploiement avec Docker
+
+Une image minimale est fournie (`Dockerfile`, base `python:3.12-slim`, **aucun `pip install`**, utilisateur non-root). Les données persistantes (base chiffrée + `secret.key`) vivent dans le volume `/app/data`.
+
+```sh
+docker build -t pveipam .
+```
+
+```sh
+docker run -d --name pveipam -p 8080:8080 \
+  -v pveipam-data:/app/data \
+  -e IPAM_COOKIE_SECURE=true \
+  -e IPAM_PUBLIC_URL=https://ipam.example.org \
+  pveipam
+```
+
+Placez le conteneur derrière un reverse proxy HTTPS. Les variables Proxmox et Technitium (`PROXMOX_URL`, jeton, etc.) se passent avec `-e` ou un `--env-file`. Pensez à **sauvegarder le volume** `/app/data`, et à garder `secret.key` hors de la même sauvegarde que la base.
 
 ## Validation
 
@@ -143,15 +197,15 @@ node --test tests/inventory.test.cjs
 node --test tests/topology.test.cjs
 ```
 
-Les tests utilisent des API Proxmox et Technitium simulées et des serveurs HTTP locaux : extraction des IP, absence d’agent, conservation des saisies, migration, disparition, échec de synchronisation, validation des adresses, authentification et contrôle de l’origine. Ils couvrent aussi les VLAN, trunks, associations par MAC, calculs IPv4/IPv6, migration de l’ancien schéma et filtres combinés. Les tests DNS vérifient le choix d’IP, les A/AAAA, les conflits, les reprises après erreur réseau, le retrait des seuls enregistrements gérés, les changements de serveur et l’absence de secrets dans les réponses. Node est nécessaire uniquement pour les tests JavaScript, pas pour lancer l’application.
+Les tests utilisent des API Proxmox et Technitium simulées et des serveurs HTTP locaux : extraction des IP, absence d’agent, conservation des saisies, migration, disparition, échec de synchronisation, validation des adresses, authentification et contrôle de l’origine. Ils couvrent aussi les VLAN, trunks, associations par MAC, calculs IPv4/IPv6, migration de l’ancien schéma et filtres combinés. Les tests DNS vérifient le choix d’IP, les A/AAAA, les conflits, les reprises après erreur réseau, le retrait des seuls enregistrements gérés, les changements de serveur et l’absence de secrets dans les réponses. S’y ajoutent les comptes et rôles (hachage, sessions, révocation au changement de rôle, protection du dernier administrateur), le SSO OIDC (validation de signature contre le JWKS, rejets falsification / audience / nonce / expiration, mapping de rôles, provisioning, flux à usage unique, déconnexion, refus du mot de passe local pour un compte SSO) et le chiffrement des secrets au repos (aller-retour, détection d’altération, relecture de l’ancien format). Node est nécessaire uniquement pour les tests JavaScript, pas pour lancer l’application.
 
 Les logos sont affichés dans l’inventaire et la cartographie. Ils sont déduits du nom ou des tags Proxmox ; à défaut, le type d’OS configuré dans Proxmox peut fournir un logo (Debian, Ubuntu, Alpine, Linux ou Windows). Le type générique Linux ne permet pas de déduire une distribution. Une nouvelle synchronisation Proxmox charge ce champ après redémarrage du serveur.
 
 ## Navigation, thème et langue
 
-La barre supérieure donne accès aux vues **Machines**, **Réseaux**, **Cartographie** et **DNS**. Les tableaux ne sont plus empilés ; les filtres d’inventaire sont conservés entre Machines et Réseaux. Les grandes listes défilent dans leur tableau avec les en-têtes visibles.
+La barre latérale donne accès aux vues **Vue d’ensemble**, **Machines**, **Réseaux**, **Découverte**, **DNS** et **Cartographie**. Les filtres d’inventaire sont conservés entre Machines et Réseaux. Les grandes listes défilent dans leur tableau avec les en-têtes visibles.
 
-Les sélecteurs en haut de page permettent de choisir **Système / Clair / Sombre** et **Français / English**. Ces préférences sont mémorisées dans le navigateur et partagées entre l’inventaire et la cartographie. Le mode Système suit aussi les changements du système pendant l’utilisation. Les noms, notes et données saisis ne sont pas traduits.
+Le **menu du compte**, en bas de la barre latérale, permet de choisir **Système / Clair / Sombre** et **Français / English**, et donne accès à la page Administration, au Journal, au changement de mot de passe et à la déconnexion. Ces préférences sont mémorisées dans le navigateur et partagées entre l’inventaire et la cartographie. Le mode Système suit aussi les changements du système pendant l’utilisation. Les noms, notes et données saisis ne sont pas traduits.
 
 ### Menu DNS d’une machine
 
@@ -173,13 +227,13 @@ Pour corriger une adresse, utilisez **Modifier**. Pour un PTR manquant, utilisez
 
 ## Synchronisations automatiques
 
-Ouvrez **Planification** dans l’inventaire. Proxmox et Technitium ont chacun un intervalle de **1 à 10080 minutes** ; **0** désactive la tâche. Les deux sont désactivés par défaut. Les réglages sont conservés dans SQLite. Une tâche activée sans relevé antérieur démarre rapidement ; après redémarrage, une tâche en retard est relancée. L’application doit rester lancée, le navigateur peut être fermé.
+Ouvrez la page **Administration** (menu du compte) → **Synchronisations automatiques**. Proxmox et Technitium ont chacun un intervalle de **1 à 10080 minutes** ; **0** désactive la tâche. Les deux sont désactivés par défaut. Les réglages sont conservés dans SQLite. Une tâche activée sans relevé antérieur démarre rapidement ; après redémarrage, une tâche en retard est relancée. L’application doit rester lancée, le navigateur peut être fermé.
 
 La fenêtre affiche la dernière tentative, le dernier succès complet, la prochaine échéance, les erreurs et les avertissements. Un relevé partiel conserve la date du précédent succès complet. Les synchronisations manuelles utilisent le même suivi. Une même tâche ne s’exécute pas en double ; Proxmox et Technitium peuvent travailler indépendamment. Les tâches automatiques utilisent les connexions configurées et ne publient ni ne modifient de DNS. L’interface vérifie leur état toutes les 10 secondes quand elle est visible et recharge l’inventaire après une exécution terminée, sauf pendant la saisie dans une fenêtre.
 
 ## Adresses connues, réservées et non recensées
 
-Dans **Réseaux**, cliquez sur **Adresses** sur une ligne ou sur **Explorer les IP**. Sélectionnez le sous-réseau et son contexte (nœud, bridge, VLAN/association). La vue repose sur tout l’inventaire courant, indépendamment des filtres d’affichage de la liste des machines.
+Dans **Réseaux**, cliquez sur l’**adresse du sous-réseau** dans une ligne, ou sur **Explorer les IP**. Sélectionnez le sous-réseau et son contexte (nœud, bridge, VLAN/association). La vue repose sur tout l’inventaire courant, indépendamment des filtres d’affichage de la liste des machines.
 
 - **Connue** : adresse d’une machine présente dans ce contexte, ou observée dans les DNS A/AAAA actifs. Un nom DNS seul ne permet pas de confirmer son VLAN : ces indices sont signalés séparément.
 - **Réservée** : réservation locale avec un libellé, conservée dans SQLite. Elle n’écrit ni configuration Proxmox ni bail DHCP. Les réservations restent accessibles même si le réseau disparaît du dernier relevé.
