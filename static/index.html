@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark"><title>PVE IPAM</title>
+  <script src="/preferences.js"></script><link rel="stylesheet" href="/style.css"><script src="/inventory.js" defer></script><script src="/topology.js" defer></script><script src="/account.js" defer></script><script src="/app.js" defer></script><script src="/operations.js" defer></script>
+</head>
+<body class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#overview" aria-label="PVE IPAM, accueil"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="12" y="4" width="8" height="8" rx="2"/><rect x="3" y="21" width="8" height="8" rx="2"/><rect x="21" y="21" width="8" height="8" rx="2"/><path d="M16 12v5M7 21v-4h18v4"/></svg><span>PVE <b>IPAM</b></span></a>
+    <nav class="side-nav" aria-label="Navigation principale">
+      <a href="#overview" data-view="overview"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6" height="6" rx="1.3"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.3"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.3"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.3"/></svg><span>Vue d’ensemble</span></a>
+      <a href="#machines" data-view="machines"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="9" rx="1.5"/><path d="M6.5 16.5h7M10 13v3.5"/></svg><span>Machines</span></a>
+      <a href="#networks" data-view="networks"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4" r="2.2"/><circle cx="4" cy="15.5" r="2.2"/><circle cx="16" cy="15.5" r="2.2"/><path d="M10 6.2v4m0 0-4.4 3.4M10 10.2l4.4 3.4"/></svg><span>Réseaux</span></a>
+      <a href="#discovery" data-view="discovery"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><span>Découverte</span></a>
+      <a href="#dns" data-view="dns"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c3 2.6 3 12.4 0 15M10 2.5c-3 2.6-3 12.4 0 15"/></svg><span>DNS</span></a>
+      <a href="/map"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5 7.5 3l5 2 5-2v12l-5 2-5-2-5 2z"/><path d="M7.5 3v12M12.5 5v12"/></svg><span>Cartographie</span></a>
+    </nav>
+    <details class="account-menu" id="account" hidden>
+      <summary aria-label="Menu du compte"><span class="user-chip"><b id="account-name"></b><span class="role-tag" id="account-role" hidden></span></span><svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+      <div class="menu-panel">
+        <div class="menu-prefs">
+          <label><span>Thème</span><select id="theme-choice" aria-label="Thème"><option value="system">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+          <label><span>Langue</span><select id="language-choice" aria-label="Langue"><option value="fr">Français</option><option value="en">English</option></select></label>
+        </div>
+        <button id="account-admin" hidden>Administration</button>
+        <button id="account-audit" hidden>Journal d’audit</button>
+        <button id="account-password">Mon mot de passe</button>
+        <button id="account-logout">Déconnexion</button>
+      </div>
+    </details>
+  </aside>
+  <main>
+    <div class="page-heading"><div><span class="section-label" id="page-eyebrow">Proxmox VE</span><h1 id="page-title">Vue d’ensemble</h1><p id="last-sync">Aucune synchronisation</p></div><div class="row-actions"><button id="sync" class="primary">Synchroniser</button></div></div>
+    <p id="schedule-summary" class="help" aria-live="polite"></p>
+    <div id="notice" role="status" hidden></div>
+    <section id="setup" class="setup" hidden><strong>Connexion Proxmox à configurer</strong><p>Copiez <code>.env.example</code> vers <code>.env</code>, renseignez l’URL et le jeton API, puis redémarrez l’application.</p></section>
+
+    <section id="overview" class="view" hidden>
+      <div class="cards" aria-label="Indicateurs">
+        <a class="card" href="#machines"><span class="card-label">Machines actives</span><strong id="ov-machines" class="card-value">0</strong><span class="card-foot" id="ov-machines-foot">—</span></a>
+        <a class="card" href="#machines"><span class="card-label">Adresses IP uniques</span><strong id="ov-ips" class="card-value">0</strong><span class="card-foot">dans l’inventaire</span></a>
+        <a class="card" href="#networks"><span class="card-label">Sous-réseaux</span><strong id="ov-subnets" class="card-value">0</strong><span class="card-foot">découverts</span></a>
+        <a class="card" href="#machines" id="ov-conflicts-card"><span class="card-label">IP partagées</span><strong id="ov-conflicts" class="card-value">0</strong><span class="card-foot">à vérifier</span></a>
+        <a class="card" href="#discovery" id="ov-unknown-card"><span class="card-label">Hôtes inconnus</span><strong id="ov-unknown" class="card-value">—</strong><span class="card-foot" id="ov-unknown-foot">via la découverte</span></a>
+        <a class="card" href="#dns"><span class="card-label">DNS Technitium</span><strong id="ov-dns" class="card-value">—</strong><span class="card-foot" id="ov-dns-foot">non configuré</span></a>
+      </div>
+      <div class="quick-actions">
+        <h2>Actions rapides</h2>
+        <div class="quick-grid">
+          <button id="ov-sync" class="primary" type="button">Synchroniser Proxmox</button>
+          <button id="ov-discovery" type="button">Lancer une découverte</button>
+          <button id="ov-dns-connect" type="button">Connecter Technitium</button>
+          <a class="quick-link" href="/map">Ouvrir la cartographie</a>
+        </div>
+      </div>
+    </section>
+
+    <div id="inventory-stats" class="stats" aria-label="Totaux du cluster" hidden>
+      <div><span>Machines</span><strong id="total">0</strong></div>
+      <div><span>Adresses IP uniques</span><strong id="addresses">0</strong></div>
+      <div><span>Sans adresse IP</span><strong id="missing">0</strong></div>
+      <div title="Une IP partagée peut être légitime sur des réseaux isolés."><span>IP partagées</span><strong id="conflicts">0</strong></div>
+    </div>
+    <section id="inventory-filters" class="filters" aria-label="Filtres communs aux tableaux" hidden>
+      <div class="search-row"><label class="search-label" for="search"><span class="sr-only">Rechercher</span><span class="search-control"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="search" type="search" placeholder="Rechercher une machine, une IP, un tag…"></span></label><button id="toggle-details" class="text-button" type="button" aria-pressed="false">Afficher les détails</button><button id="reset" class="text-button">Effacer les filtres</button></div>
+      <div class="filter-row">
+        <label for="node">Nœud<select id="node"><option value="">Tous les nœuds</option></select></label>
+        <label for="filter">Machines<select id="filter"><option value="all">Toutes les machines</option><option value="missing">Sans adresse IP</option><option value="conflict">IP partagées</option><option value="qemu">VM QEMU</option><option value="lxc">Conteneurs LXC</option><option value="archived">Absentes du relevé</option></select></label>
+        <label for="subnet">Sous-réseau<select id="subnet"><option value="">Tous les sous-réseaux</option></select></label>
+        <label for="vlan">VLAN<select id="vlan"><option value="">Tous les VLAN</option></select></label>
+        <label for="tag">Tag Proxmox<select id="tag"><option value="">Tous les tags</option></select></label>
+      </div>
+    </section>
+    <section id="machines" class="panel" hidden>
+      <div class="section-heading"><h2>Machines <span id="count" class="count">0</span></h2><button id="export">Exporter CSV</button></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des machines"><table class="machine-table"><thead><tr><th>Machine</th><th>Nœud</th><th>Adresses IP</th><th class="col-adv">Interfaces / VLAN</th><th class="col-adv">Tags</th><th>État</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div id="empty" class="empty"><h3>Aucune machine</h3><p>Lancez une synchronisation pour charger l’inventaire Proxmox.</p></div>
+    </section>
+    <section id="networks" class="panel" hidden>
+      <div class="section-heading"><div><h2>Réseaux découverts <span id="network-count" class="count">0</span></h2><p>Récapitulatif des machines présentes, selon les filtres ci-dessus.</p></div><div class="row-actions"><button id="pool-open">Explorer les IP</button><button id="export-networks">Exporter CSV</button></div></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tableau des réseaux"><table class="network-table"><thead><tr><th>Sous-réseau</th><th class="col-adv">Nœuds / bridge</th><th>VLAN</th><th class="col-adv">Association</th><th>Machines</th><th>IP uniques</th><th class="col-adv">Sources</th></tr></thead><tbody id="network-rows"></tbody></table></div>
+      <div id="network-empty" class="empty"><h3>Aucun réseau dans cette vue</h3><p>Synchronisez les configurations ou ajoutez une adresse avec son préfixe, par exemple 192.168.10.5/24.</p></div>
+      <div class="table-note">Un trunk indique les VLAN autorisés, pas leur utilisation effective. Une adresse sans masque conserve un préfixe inconnu. Les données anciennes sont exclues de ce tableau.</div>
+    </section>
+    <section id="discovery" class="panel" hidden>
+      <div class="section-heading"><div><h2>Découverte réseau</h2><p>Hôtes vivants d’un sous-réseau, y compris ceux absents de Proxmox.</p></div></div>
+      <div class="discovery-bar"><label for="discovery-scope">Sous-réseau<select id="discovery-scope"></select></label><button id="discovery-scan" class="primary" type="button">Lancer le scan</button></div>
+      <p class="help discovery-note">Scan actif d’un sous-réseau : l’IPAM envoie un ping (puis une sonde TCP) à chaque adresse pour repérer les hôtes vivants. À n’utiliser que sur vos propres réseaux. IPv4 uniquement, 512 hôtes maximum par scan. Les hôtes dont le reverse DNS résout sont nommés automatiquement (sans écraser un nom déjà posé).</p>
+      <p id="discovery-status" class="table-note" aria-live="polite"></p>
+      <p id="discovery-error" class="form-error" role="alert"></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Hôtes découverts"><table class="discovery-table"><thead><tr><th>Adresse IP</th><th>Vivant via</th><th>MAC</th><th>Nom DNS</th><th>Statut</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="discovery-rows"></tbody></table></div>
+    </section>
+    <section id="dns" class="panel" hidden>
+      <div class="section-heading"><div><h2>Enregistrements DNS <span id="dns-count" class="count">0</span></h2><p id="dns-server-status">Technitium DNS · non configuré</p></div><div class="row-actions"><button id="dns-settings-open">Connecter Technitium</button><button id="dns-sync">Synchroniser le DNS</button></div></div>
+      <div class="filters dns-filters"><input id="dns-search" type="search" aria-label="Rechercher un enregistrement DNS" placeholder="Nom, IP, zone ou machine…"><select id="dns-type" aria-label="Type DNS"><option value="">Tous les types</option></select><button id="dns-linked-only" type="button" aria-pressed="false">Liés à une machine</button><button id="dns-issues-only" type="button" aria-pressed="false">À vérifier / corriger</button></div>
+      <p id="dns-sync-status" class="table-note" aria-live="polite"></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Publications DNS"><table class="dns-table"><thead><tr><th>Nom DNS</th><th>Machine</th><th>Adresse / valeur</th><th>Type / TTL</th><th>Dernier résultat</th><th>Actions</th></tr></thead><tbody id="dns-rows"></tbody></table></div>
+      <div id="dns-empty" class="empty"><h3>Aucun enregistrement affiché</h3><p>Synchronisez Technitium pour récupérer ses enregistrements, ou publiez un nom depuis une machine.</p></div>
+      <div class="table-note">Le nom sera résolu par les clients qui utilisent ce serveur DNS. Publier un nom ne crée ni accès Internet, ni redirection de port, ni certificat HTTPS.</div>
+    </section>
+    <section id="admin" class="view" hidden>
+      <div class="admin-grid">
+        <section class="admin-card">
+          <div class="admin-card-head"><h2>Connexion Technitium</h2><span id="admin-dns-state" class="admin-state">non configuré</span></div>
+          <form id="dns-settings-form" class="admin-form">
+            <p class="help">L’adresse de la console Technitium et un jeton API donnent accès aux zones autorisées.</p>
+            <label for="dns-url">Adresse du serveur<input id="dns-url" type="url" required placeholder="http://192.168.1.53:5380" autocomplete="url"></label>
+            <label for="dns-token">Jeton API<input id="dns-token" type="password" autocomplete="new-password" placeholder="Votre jeton Technitium"></label>
+            <p class="help" id="dns-token-help">Le jeton est conservé côté serveur.</p>
+            <label class="checkbox-label"><input id="dns-verify-tls" type="checkbox" checked> Vérifier le certificat HTTPS</label>
+            <p class="help">Utilisez HTTPS si disponible. La vérification du certificat ne concerne que les adresses HTTPS.</p>
+            <p id="dns-settings-error" class="form-error" role="alert"></p>
+            <div class="dialog-actions"><button type="submit" class="primary" id="dns-settings-save">Tester et enregistrer</button></div>
+          </form>
+        </section>
+        <section class="admin-card">
+          <div class="admin-card-head"><h2>Synchronisations automatiques</h2></div>
+          <form id="schedule-form" class="admin-form">
+            <p class="help">Les tâches s’exécutent tant que l’application est lancée, même sans navigateur ouvert. 0 désactive la synchronisation automatique.</p>
+            <label for="schedule-proxmox">Proxmox — intervalle en minutes<input id="schedule-proxmox" type="number" min="0" max="10080" required></label>
+            <div id="schedule-proxmox-status" class="job-status"></div>
+            <label for="schedule-dns">Technitium — intervalle en minutes<input id="schedule-dns" type="number" min="0" max="10080" required></label>
+            <div id="schedule-dns-status" class="job-status"></div>
+            <p class="help">La synchronisation DNS est en lecture seule. Les erreurs et relevés partiels ne remplacent pas la date du dernier succès complet.</p>
+            <p id="schedule-error" class="form-error" role="alert"></p>
+            <div class="dialog-actions"><button id="schedule-save" type="submit" class="primary">Enregistrer</button></div>
+          </form>
+        </section>
+        <section class="admin-card admin-card-wide" id="admin-users" hidden>
+          <div class="admin-card-head"><h2>Comptes utilisateurs</h2></div>
+          <p class="help">admin : accès complet et gestion des comptes · utilisateur : accès complet sans gestion · lecture seule : consultation uniquement.</p>
+          <p id="users-error" class="form-error" role="alert"></p>
+          <div class="table-scroll"><table class="users-table"><thead><tr><th>Identifiant</th><th>Rôle</th><th>État</th><th>Dernière connexion</th><th>Actions</th></tr></thead><tbody id="users-rows"></tbody></table></div>
+          <form id="users-create">
+            <h3>Nouveau compte</h3>
+            <div class="pool-controls">
+              <label for="new-username">Identifiant<input id="new-username" autocapitalize="none" spellcheck="false" autocomplete="off" required></label>
+              <label for="new-user-password">Mot de passe<input id="new-user-password" type="password" autocomplete="new-password" minlength="12" required></label>
+              <label for="new-user-role">Rôle<select id="new-user-role"><option value="user">Utilisateur</option><option value="admin">Administrateur</option><option value="readonly">Lecture seule</option></select></label>
+              <button type="submit" class="primary" id="new-user-save">Créer</button>
+            </div>
+            <p class="help">Les mots de passe sont hachés (scrypt) côté serveur. 12 caractères minimum, 20+ recommandés.</p>
+          </form>
+        </section>
+        <section class="admin-card admin-card-wide" id="admin-oidc" hidden>
+          <div class="admin-card-head"><h2>Authentification SSO (OIDC)</h2><span id="oidc-state" class="admin-state">désactivé</span></div>
+          <form id="oidc-form" class="admin-form">
+            <p class="help">Connecte l’IPAM à un fournisseur OpenID Connect (Authentik, Keycloak, Authelia…). Le rôle est attribué d’après le groupe de l’utilisateur. Flux Authorization Code + PKCE ; l’ID token est validé (signature, émetteur, audience, nonce).</p>
+            <label class="checkbox-label"><input id="oidc-enabled" type="checkbox"> Activer la connexion SSO</label>
+            <div class="admin-two">
+              <label for="oidc-issuer">Émetteur (issuer)<input id="oidc-issuer" type="url" autocomplete="off" placeholder="https://id.exemple.fr/application/o/ipam"></label>
+              <label for="oidc-client-id">Identifiant client<input id="oidc-client-id" autocomplete="off" placeholder="pveipam"></label>
+            </div>
+            <label for="oidc-client-secret">Secret client<input id="oidc-client-secret" type="password" autocomplete="new-password" placeholder="Votre secret client"></label>
+            <p class="help" id="oidc-secret-help">Le secret est conservé côté serveur.</p>
+            <div class="admin-two">
+              <label for="oidc-scopes">Scopes<input id="oidc-scopes" autocomplete="off" placeholder="openid profile email groups"></label>
+              <label for="oidc-base-url">URL de base de l’IPAM (optionnel)<input id="oidc-base-url" type="url" autocomplete="off" placeholder="https://ipam.exemple.fr"></label>
+            </div>
+            <div class="admin-two">
+              <label for="oidc-group-claim">Claim des groupes<input id="oidc-group-claim" autocomplete="off" placeholder="groups"></label>
+              <label for="oidc-username-claim">Claim de l’identifiant<input id="oidc-username-claim" autocomplete="off" placeholder="preferred_username"></label>
+            </div>
+            <h3>Groupes → rôles</h3>
+            <div class="admin-three">
+              <label for="oidc-group-admin">Groupe administrateur<input id="oidc-group-admin" autocomplete="off" placeholder="ipam-admins"></label>
+              <label for="oidc-group-user">Groupe utilisateur<input id="oidc-group-user" autocomplete="off" placeholder="ipam-users"></label>
+              <label for="oidc-group-readonly">Groupe lecture seule<input id="oidc-group-readonly" autocomplete="off" placeholder="ipam-readonly"></label>
+            </div>
+            <p class="help">À déclarer chez le fournisseur — URL de redirection : <code id="oidc-redirect">—</code></p>
+            <p id="oidc-error" class="form-error" role="alert"></p>
+            <div class="dialog-actions"><button type="submit" class="primary" id="oidc-save">Enregistrer</button></div>
+          </form>
+        </section>
+      </div>
+    </section>
+    <section id="audit" class="panel" hidden>
+      <div class="section-heading"><div><h2>Journal d’audit</h2><p>Actions qui modifient l’état. Les mots de passe et jetons ne sont jamais enregistrés.</p></div><button type="button" id="audit-reload" class="text-button">Actualiser</button></div>
+      <p id="audit-error" class="form-error" role="alert"></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Journal d’audit"><table class="users-table audit-table"><thead><tr><th>Date</th><th>Utilisateur</th><th>Action</th><th>Cible</th><th>Résultat</th><th>Détail</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
+      <div class="audit-more"><button type="button" id="audit-load" hidden>Charger plus</button></div>
+    </section>
+    <footer>Les modifications manuelles sont conservées dans l’IPAM. Elles ne changent pas la configuration Proxmox.</footer>
+  </main>
+  <dialog id="editor"><form id="edit-form">
+    <div class="dialog-head"><h2 id="edit-title">Modifier la machine</h2><button type="button" id="close" class="text-button" aria-label="Fermer">Fermer</button></div>
+    <label for="manual">Adresses IP manuelles<textarea id="manual" rows="5" placeholder="192.168.1.25/24&#10;2001:db8::25/64"></textarea></label>
+    <p class="help">Une IP par ligne. Ajoutez le préfixe pour l’inclure dans un sous-réseau. Le VLAN d’une adresse manuelle reste inconnu.</p>
+    <label for="notes">Notes<textarea id="notes" rows="3" maxlength="4000" placeholder="Usage, réservation DHCP…"></textarea></label>
+    <p id="edit-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel">Annuler</button><button type="submit" id="save" class="primary">Enregistrer</button></div>
+  </form></dialog>
+  <dialog id="dns-dialog"><form id="dns-form">
+    <div class="dialog-head"><div><span class="section-label" id="dns-machine-name">Machine</span><h2 id="dns-title">Publier un nom DNS</h2></div><button type="button" class="text-button" id="dns-close">Fermer</button></div>
+    <p class="help">État basé sur le dernier relevé Technitium et les IP actuelles de l’inventaire. Synchronisez le DNS pour actualiser.</p><div id="dns-health-detail"></div>
+    <section id="dns-existing" class="dns-existing" hidden></section><button id="dns-new" type="button" class="text-button">Nouveau domaine</button>
+    <div class="dns-form-row"><label for="dns-name">Nom de l’hôte<input id="dns-name" maxlength="253" placeholder="grafana" autocomplete="off"></label><label for="dns-zone">Zone DNS<select id="dns-zone" required><option value="">Chargement…</option></select></label></div>
+    <p class="help">Exemple : grafana + home.arpa donne grafana.home.arpa. Utilisez @ pour la racine de la zone.</p>
+    <label for="dns-ip">Adresse de la machine<select id="dns-ip" required><option value="">Choisir une adresse IP</option></select></label>
+    <p class="help">Seules les adresses actuelles de la machine sont proposées. IPv4 crée un A ; IPv6 crée un AAAA.</p>
+    <label for="dns-ttl">TTL (secondes)<input id="dns-ttl" type="number" min="30" max="86400" value="300" required></label>
+    <output id="dns-preview" class="dns-preview" aria-live="polite">Choisissez un nom, une zone et une adresse.</output>
+    <label class="checkbox-label"><input id="dns-create-ptr" type="checkbox"> Créer le PTR</label>
+    <p class="help">Le domaine est enregistré en premier, puis son reverse DNS. Si la zone inverse manque, son aperçu s’ouvre automatiquement.</p>
+    <p id="dns-error" class="form-error" role="alert"></p>
+    <button type="button" id="dns-form-ptr" title="Utilise le domaine et l’IP enregistrés dans le DNS, avant les modifications non enregistrées." hidden>Créer le PTR</button>
+    <button type="button" id="dns-refresh-zones" class="text-button">Recharger les zones</button>
+    <div class="dialog-actions"><button type="button" id="dns-cancel">Annuler</button><button type="submit" class="primary" id="dns-publish">Publier dans le DNS</button></div>
+  </form></dialog>
+  <dialog id="reverse-dialog"><form id="reverse-form">
+    <div class="dialog-head"><h2>Créer le reverse DNS</h2><button type="button" class="text-button" id="reverse-close">Fermer</button></div>
+    <output id="reverse-preview" class="dns-preview" aria-live="polite">Vérification de la zone inverse…</output>
+    <label for="reverse-zone">Zone inverse<input id="reverse-zone" required autocomplete="off" placeholder="20.168.192.in-addr.arpa"></label>
+    <p id="reverse-zone-help" class="help"></p>
+    <label id="reverse-create-label" class="checkbox-label" hidden><input id="reverse-create-zone" type="checkbox"> Créer cette zone inverse dans Technitium</label>
+    <p class="help">Le PTR associe l’IP au nom DNS. Il est indépendant du A/AAAA : si l’IP change ensuite, retirez l’ancien PTR et recréez-le.</p>
+    <p id="reverse-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="reverse-cancel">Annuler</button><button type="submit" class="primary" id="reverse-publish" disabled>Créer le PTR</button></div>
+  </form></dialog>
+  <dialog id="pool-dialog" class="pool-dialog">
+    <div class="dialog-head"><h2>Adresses du sous-réseau</h2><button id="pool-close" type="button">Fermer</button></div>
+    <p class="help">Non recensée ne signifie pas libre. Aucun scan réseau n’est effectué. Les indices DNS ne confirment pas le VLAN. Les réservations sont locales à l’IPAM.</p>
+    <label for="pool-scope">Sous-réseau / contexte<select id="pool-scope"></select></label>
+    <div class="pool-controls"><label for="pool-filter">Afficher<select id="pool-filter"><option value="all">Toutes les adresses</option><option value="known">Connues</option><option value="reserved">Réservées</option><option value="unrecorded">Non recensées</option></select></label><label for="pool-start">Aller à l’adresse<input id="pool-start" placeholder="192.168.1.1"></label><button id="pool-go">Afficher</button></div>
+    <div id="pool-counts" class="help"></div><p id="pool-error" class="form-error" role="alert"></p>
+    <div class="table-scroll pool-table"><table><thead><tr><th>Adresse IP</th><th>État</th><th>Machine / DNS</th><th>Réservation</th><th>Actions</th></tr></thead><tbody id="pool-rows"></tbody></table></div>
+    <div class="pool-pagination"><button id="pool-prev">Précédent</button><span>64 adresses maximum par page</span><button id="pool-next">Suivant</button></div>
+    <form id="reservation-form"><h3>Réserver une adresse</h3><div class="pool-controls"><label for="reservation-ip">Adresse IP<input id="reservation-ip" required></label><label for="reservation-label">Libellé<input id="reservation-label" maxlength="200" required></label><button id="reservation-save" type="submit">Réserver</button></div><p class="help">Vérifiez l’utilisation réelle de l’adresse avant de la réserver.</p></form>
+  </dialog>
+  <dialog id="password-dialog"><form id="password-form">
+    <div class="dialog-head"><h2>Changer mon mot de passe</h2><button type="button" id="password-close" class="text-button" aria-label="Fermer">Fermer</button></div>
+    <label for="pwd-current">Mot de passe actuel<input id="pwd-current" type="password" autocomplete="current-password" required></label>
+    <label for="pwd-new">Nouveau mot de passe<input id="pwd-new" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label for="pwd-confirm">Confirmer<input id="pwd-confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+    <p class="help">12 caractères minimum, 20 recommandés.</p>
+    <p id="password-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="password-cancel">Annuler</button><button type="submit" class="primary">Enregistrer</button></div>
+  </form></dialog>
+  <dialog id="device-dns-dialog"><form id="device-dns-form">
+    <div class="dialog-head"><div><span class="section-label" id="device-dns-ip">IP</span><h2>Publier un nom DNS</h2></div><button type="button" class="text-button" id="device-dns-close">Fermer</button></div>
+    <p class="help">Publie un enregistrement A/AAAA dans Technitium pour cette adresse, sans la rattacher à une machine Proxmox. Pensez à la nommer (réserver) d’abord pour la suivre dans l’IPAM.</p>
+    <div class="dns-form-row"><label for="device-dns-name">Nom de l’hôte<input id="device-dns-name" maxlength="253" placeholder="switch-core" autocomplete="off"></label><label for="device-dns-zone">Zone DNS<select id="device-dns-zone" required><option value="">Chargement…</option></select></label></div>
+    <label for="device-dns-ttl">TTL (secondes)<input id="device-dns-ttl" type="number" min="30" max="86400" value="300" required></label>
+    <label class="checkbox-label"><input id="device-dns-ptr" type="checkbox"> Créer aussi le reverse DNS (PTR)</label>
+    <p id="device-dns-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="device-dns-cancel">Annuler</button><button type="submit" class="primary" id="device-dns-publish">Publier dans le DNS</button></div>
+  </form></dialog>
+</body>
+</html>

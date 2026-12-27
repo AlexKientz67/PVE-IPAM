@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark"><title>Cartographie · PVE IPAM</title>
+  <script src="/preferences.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/map.css">
+  <script src="/inventory.js" defer></script><script src="/topology.js" defer></script><script src="/account.js" defer></script><script src="/map.js" defer></script>
+</head>
+<body class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="/#overview" aria-label="PVE IPAM, accueil"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="12" y="4" width="8" height="8" rx="2"/><rect x="3" y="21" width="8" height="8" rx="2"/><rect x="21" y="21" width="8" height="8" rx="2"/><path d="M16 12v5M7 21v-4h18v4"/></svg><span>PVE <b>IPAM</b></span></a>
+    <nav class="side-nav" aria-label="Navigation principale">
+      <a href="/#overview"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6" height="6" rx="1.3"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.3"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.3"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.3"/></svg><span>Vue d’ensemble</span></a>
+      <a href="/#machines"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="9" rx="1.5"/><path d="M6.5 16.5h7M10 13v3.5"/></svg><span>Machines</span></a>
+      <a href="/#networks"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="4" r="2.2"/><circle cx="4" cy="15.5" r="2.2"/><circle cx="16" cy="15.5" r="2.2"/><path d="M10 6.2v4m0 0-4.4 3.4M10 10.2l4.4 3.4"/></svg><span>Réseaux</span></a>
+      <a href="/#discovery"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><span>Découverte</span></a>
+      <a href="/#dns"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c3 2.6 3 12.4 0 15M10 2.5c-3 2.6-3 12.4 0 15"/></svg><span>DNS</span></a>
+      <a href="/map" aria-current="page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5 7.5 3l5 2 5-2v12l-5 2-5-2-5 2z"/><path d="M7.5 3v12M12.5 5v12"/></svg><span>Cartographie</span></a>
+    </nav>
+    <details class="account-menu" id="account" hidden>
+      <summary aria-label="Menu du compte"><span class="user-chip"><b id="account-name"></b><span class="role-tag" id="account-role" hidden></span></span><svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary>
+      <div class="menu-panel">
+        <div class="menu-prefs">
+          <label><span>Thème</span><select id="theme-choice" aria-label="Thème"><option value="system">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+          <label><span>Langue</span><select id="language-choice" aria-label="Langue"><option value="fr">Français</option><option value="en">English</option></select></label>
+        </div>
+        <button id="account-admin" hidden>Administration</button>
+        <button id="account-audit" hidden>Journal d’audit</button>
+        <button id="account-password">Mon mot de passe</button>
+        <button id="account-logout">Déconnexion</button>
+      </div>
+    </details>
+  </aside>
+  <main class="map-main">
+    <div class="page-heading"><div><span class="section-label">Proxmox VE</span><h1>Cartographie réseau</h1><p id="map-updated">Chargement de l’inventaire…</p></div><div class="map-actions"><button id="map-reload">Actualiser</button><button id="map-sync" class="primary">Synchroniser</button></div></div>
+    <div id="map-notice" role="status" hidden></div>
+    <section class="map-filters" aria-label="Filtres de la cartographie">
+      <label class="map-search" for="map-search">Rechercher<input id="map-search" type="search" placeholder="Machine, adresse IP, tag…"></label>
+      <label for="map-node">Nœud<select id="map-node"><option value="">Tous les nœuds</option></select></label>
+      <label for="map-vlan">VLAN<select id="map-vlan"><option value="">Tous les VLAN</option></select></label>
+      <label for="map-subnet">Sous-réseau<select id="map-subnet"><option value="">Tous les sous-réseaux</option></select></label>
+      <label for="map-grouping">Regrouper par<select id="map-grouping"><option value="vlan">VLAN → sous-réseaux</option><option value="subnet">Sous-réseaux → VLAN</option></select></label>
+      <button id="map-reset" class="text-button">Effacer</button>
+    </section>
+    <div class="map-workspace">
+      <section class="map-board" aria-label="Vue graphique">
+        <div class="map-toolbar"><span id="map-summary" aria-live="polite">0 machine</span><div class="zoom-controls"><button id="zoom-out" aria-label="Dézoomer">−</button><span id="zoom-label">100 %</span><button id="zoom-in" aria-label="Zoomer">+</button><button id="map-fit">Tout voir</button><button id="map-readable">Lire à 100 %</button></div></div>
+        <div class="map-canvas" id="map-canvas">
+          <svg id="topology" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="group" aria-label="Carte logique des machines et de leurs réseaux. Glissez pour déplacer la carte. Utilisez les boutons pour zoomer et cliquez sur une machine pour voir ses détails."></svg>
+          <div class="map-empty" id="map-empty" hidden><h2>Aucune machine dans cette vue</h2><p>Modifiez les filtres ou synchronisez l’inventaire.</p></div>
+        </div>
+        <div class="map-legend"><span><i class="legend-dot"></i>En marche</span><span><i class="legend-dot stopped"></i>Arrêtée</span><span><i class="legend-line"></i>Même machine sur plusieurs réseaux</span><span class="map-hint">Glisser pour déplacer · molette pour zoomer</span></div>
+      </section>
+      <aside class="map-details" aria-label="Détails de la machine sélectionnée">
+        <div class="detail-heading"><h2>Machine sélectionnée</h2><button id="clear-selection" class="text-button" aria-label="Désélectionner la machine" hidden>Fermer</button></div>
+        <div id="map-details"><div class="detail-placeholder"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="8" width="32" height="13" rx="3"/><rect x="8" y="27" width="32" height="13" rx="3"/><path d="M14 14h1m-1 19h1m7-19h12m-12 19h12"/></svg><h3>Explorez votre infrastructure</h3><p>Cliquez sur une machine pour voir ses adresses, ses interfaces et son nom DNS.</p></div></div>
+      </aside>
+    </div>
+    <p class="map-explanation">Vue logique issue des configurations Proxmox. Les regroupements par VLAN n’impliquent pas une connexion physique entre les nœuds. Les logos sont suggérés d’après le nom des machines.</p>
+  </main>
+  <dialog id="password-dialog"><form id="password-form">
+    <div class="dialog-head"><h2>Changer mon mot de passe</h2><button type="button" id="password-close" class="text-button" aria-label="Fermer">Fermer</button></div>
+    <label for="pwd-current">Mot de passe actuel<input id="pwd-current" type="password" autocomplete="current-password" required></label>
+    <label for="pwd-new">Nouveau mot de passe<input id="pwd-new" type="password" autocomplete="new-password" minlength="12" required></label>
+    <label for="pwd-confirm">Confirmer<input id="pwd-confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+    <p class="help">12 caractères minimum, 20 recommandés.</p>
+    <p id="password-error" class="form-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="password-cancel">Annuler</button><button type="submit" class="primary">Enregistrer</button></div>
+  </form></dialog>
+</body>
+</html>

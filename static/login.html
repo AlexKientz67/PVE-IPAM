@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark"><title>Connexion · PVE IPAM</title>
+  <link rel="stylesheet" href="/style.css"><script src="/login.js" defer></script>
+</head>
+<body class="auth-body">
+  <main class="auth-card">
+    <a class="brand" href="/" aria-label="PVE IPAM"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="12" y="4" width="8" height="8" rx="2"/><rect x="3" y="21" width="8" height="8" rx="2"/><rect x="21" y="21" width="8" height="8" rx="2"/><path d="M16 12v5M7 21v-4h18v4"/></svg><span>PVE <b>IPAM</b></span></a>
+
+    <form id="login-form" class="auth-form">
+      <h1>Connexion</h1>
+      <label for="username">Identifiant<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+      <label for="password">Mot de passe<input id="password" name="password" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="form-error" role="alert"></p>
+      <button type="submit" class="primary" id="login-submit">Se connecter</button>
+      <div id="sso-area" class="sso-area" hidden>
+        <div class="sso-sep"><span>ou</span></div>
+        <a class="sso-button" id="sso-login" href="/oidc/login">Se connecter avec le SSO</a>
+      </div>
+    </form>
+
+    <form id="change-form" class="auth-form" hidden>
+      <h1>Nouveau mot de passe</h1>
+      <p class="help">Choisissez un mot de passe fort (12 caractères minimum, 20 recommandés).</p>
+      <label for="current-password">Mot de passe actuel<input id="current-password" type="password" autocomplete="current-password" required></label>
+      <label for="new-password">Nouveau mot de passe<input id="new-password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label for="confirm-password">Confirmer<input id="confirm-password" type="password" autocomplete="new-password" minlength="12" required></label>
+      <p id="change-error" class="form-error" role="alert"></p>
+      <button type="submit" class="primary" id="change-submit">Enregistrer et continuer</button>
+    </form>
+  </main>
+</body>
+</html>
