@@ -1,0 +1,21 @@
+# Données et secrets — ne JAMAIS les embarquer dans l'image.
+data/
+*.sqlite3
+secret.key
+.env
+
+# Git / outils
+.git/
+.gitignore
+.github/
+
+# Caches Python et tests
+__pycache__/
+**/__pycache__/
+*.pyc
+tests/
+
+# Méta / build
+Dockerfile
+.dockerignore
+*.md
